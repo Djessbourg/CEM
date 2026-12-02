@@ -265,7 +265,7 @@ def Var_choice(string:str)->bool:
 		raise ValueError("The argument must be 'y' or 'xf'")
 
 class SigmaJpsi:
-	def __init__(self, p_set,p_list, A_set,A_list,s:float, Z:int, A:int,p_stand_set = 0):
+	def __init__(self, p_set,p_list, A_set,A_list,s:float, Z:int, A:int,p_stand_set = 0,isospin:bool = False):
 		"""
 		To initialize Sigma object
 		
@@ -281,6 +281,8 @@ class SigmaJpsi:
 		:type A: int
 		:p_stand_set: Standard proton PDF set
 		:type p_stand_set: deflaut 0 else lhapdf.getPDFSet
+		:isospin: if True, nuclear PDFs are isospin-averaged per nucleon (grid = bound proton PDF)
+		:type isospin: bool, default False
 
 		"""
 		if p_stand_set == 0:
@@ -296,6 +298,7 @@ class SigmaJpsi:
 		self.s = float(s) 														# center of mass energy
 		self.rs =np.sqrt(self.s)
 		self.Z = float(Z) 														# the number of proton of the target element
+		self.isospin = isospin												# True: nPDF = bound proton -> average per nucleon with Z/A, (A-Z)/A (see A_xfxQ2)
 		self.A = float(A)														# the number of nucleus of the target element
 		self.B = 1 																# the number of nucelus of the proton 
 		self.p_list = p_list										# create the list of all members for the pdf set
@@ -386,6 +389,18 @@ class SigmaJpsi:
 		return self.current_A
 
 		
+	def A_xfxQ2(self,particle_id:int,x:float,mu_f2:float,num:int)->float:
+		"""x*f_i of the nucleus A per nucleon, member `num` of the nPDF set.
+		If self.isospin is False: returns the raw LHAPDF value (as before).
+		If self.isospin is True: the grid is assumed to be the BOUND-PROTON PDF f^{p/A} (EPPS16/nCTEQ-like), and the
+		average nucleon is f^A = (Z/A) f^{p/A} + ((A-Z)/A) f^{n/A}, with f^{n/A} from isospin symmetry (u<->d, ubar<->dbar).
+		Gluon and s, c, b are unchanged (f^n = f^p)."""
+		A = self.pdf_A(num)
+		if (not self.isospin) or abs(particle_id) not in (1,2):
+			return A.xfxQ2(particle_id,x,mu_f2)
+		swap = 2//particle_id						# 1<->2, -1<->-2
+		return (self.Z*A.xfxQ2(particle_id,x,mu_f2)+(self.A-self.Z)*A.xfxQ2(swap,x,mu_f2))/self.A
+
 	def alpha_s_A(self,num:int,mu2:float)->float:
 		"""
 		Return the strong coulping constant for the nuclei nPDF
@@ -522,7 +537,7 @@ class SigmaJpsi:
 		if not(std):
 			A = self.pdf_A(num)
 			for i in range(1,n_f+1):
-				F += (charge(i)**2)*(A.xfxQ2(i,x,mu_f2)+A.xfxQ2(-i,x,mu_f2))
+				F += (charge(i)**2)*(self.A_xfxQ2(i,x,mu_f2,num)+self.A_xfxQ2(-i,x,mu_f2,num))
 		else:
 			for i in range(1,n_f+1):
 				F += (charge(i)**2)*(self.A_std(0,num,i,x,mu_f2)+self.A_std(0,num,-i,x,mu_f2))
@@ -581,14 +596,14 @@ class SigmaJpsi:
 				if direction == 'qqbar':
 					for i in range(1,n_f+1):
 						val1 = p.xfxQ2(i, xa, mu_f2)
-						val2 = A.xfxQ2(-i, xb, mu_f2)
+						val2 = self.A_xfxQ2(-i, xb, mu_f2, num)
 						if val1 is None or val2 is None:
 							raise ValueError("xfxQ2 returned None for i={}, xa={}, xb={}, mu_f2={}".format(i, xa, xb, mu_f2))
 						F += (charge(i)**2) * val1 * val2
 				elif direction == 'qbarq':
 					for i in range(1,n_f+1):
 						val1 = p.xfxQ2(-i, xa, mu_f2)
-						val2 = A.xfxQ2(i, xb, mu_f2)
+						val2 = self.A_xfxQ2(i, xb, mu_f2, num)
 						if val1 is None or val2 is None:
 							raise ValueError("xfxQ2 returned None for i={}, xa={}, xb={}, mu_f2={}".format(i, xa, xb, mu_f2))
 						F += (charge(i)**2) * val1 * val2
@@ -649,8 +664,8 @@ class SigmaJpsi:
 		else:
 			p = self.pdf_p(0) # Else it's the regualar proton and nuclei PDFs 
 			A = self.pdf_A(num)
-			q_A= lambda i: A.xfxQ2(i, xb, mu_f2)
-			qbar_A =lambda i: A.xfxQ2(-i, xb, mu_f2)
+			q_A= lambda i: self.A_xfxQ2(i, xb, mu_f2, num)
+			qbar_A =lambda i: self.A_xfxQ2(-i, xb, mu_f2, num)
 		if iso == 'n':
 			for i in range(1,n_f+1):
 				val1 = p.xfxQ2(i, xa, mu_f2)*self.n_xfxQ2(-i, xb, mu_f2,num,std)

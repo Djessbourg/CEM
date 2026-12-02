@@ -28,10 +28,6 @@ from collections.abc import Callable
 from . import parse_lhapdf_member,create_lhapdf_set,read_info_file, get_info_value,write_member,reduce_set
 from scipy.special import erfinv 
 
-def ConfLevel_to_sigma(b):
-                "b en % (genre 90% => b = 90)"
-                return erfinv(b/100.)*(2**0.5)
-
 def Chi2(Th:list[float] ,D: list[float],dD:list[float])->float:
     if (len(Th)!=len(D))|(len(D)!=len(dD)):
         raise ValueError("Argument lists don't share the same size")
@@ -68,7 +64,9 @@ def d_k(A_list,R_ik,Neig,k,fl,x,q):
 def original_d_k(A_list,R_ik,Neig,k,fl,x,q):
     return sum([(A_list[2*i-1].xfxQ(fl,x,q)-A_list[2*i].xfxQ(fl,x,q))*R_ik[i-1][k]/(2*1) for i in range(1,Neig+1)])
      
-def to_bayesianize(set_name:str,Neig:int,Nrep:int,R_ik:np.ndarray=None,original:bool=False):
+def to_bayesianize(set_name:str,Neig:int,Nrep:int,R_ik:np.ndarray=None,original:bool=False): #Maybe add a parameter to extend bayesian set to a larger number of replicas than the original set
+    A_set = lha.getPDFSet(set_name)
+    A_list = A_set.mkPDFs()
     try:
         info_loc = os.path.join(lha_pdf_path,set_name,set_name+'.info')
         info = read_info_file(info_loc)

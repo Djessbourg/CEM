@@ -63,7 +63,7 @@ q0_scan = np.geomspace(0.01, 0.3, 10) # coarse scan (GeV^2/fm), then bounded ref
 N_tab = 100 # points of the x_F table of dsigma0/dxF (per member and nucleus)
 cl = 68 # confidence level for the hessian uncertainty on q0
 ### Arleo-Peigne parametrization dsigma/dxF = N (1-x')^n/x' (the normalisation N cancels in R and alpha) ###
-use_param = True
+use_param = False
 n_param = 4.5 # exponent n: default value of Jpsi.sigma_Jpsi, to be replaced by the value fitted on the pp data
 use_norm_in_chi2 = True # add the 'norm' column (relative, 3%) in quadrature to the errors of the fit
 f_size = 15
@@ -198,10 +198,11 @@ f_curves = f_fit.replace('_q0fit_', '_q0fit_curves_')
 if os.path.exists(f_fit) and os.path.exists(f_curves):
 	print(f"The file '{os.path.basename(f_fit)}' already exists. It is loaded.")
 	res_fit = np.loadtxt(f_fit, ndmin=2)
-	curves = np.loadtxt(f_curves, ndmin=2)
-	npdf = curves[-1]; curves = curves[:-1]
+	Curves = np.loadtxt(f_curves, ndmin=2)
+	curves = Curves[:len(members)]
+	noFCEL = Curves[len(members):]
 else:
-	res_fit, curves = [], []
+	res_fit, curves, noFCEL = [], [], []
 	for mem in members:
 		print(f"member {mem}/{members[-1]}")
 		model = build_member(mem)
@@ -210,18 +211,15 @@ else:
 		res_fit.append([mem, q0, dq0, c, c/dof])
 		if Obs=='alpha':
 			curves.append(alpha_model(model, xF_plot, q0))
+			noFCEL.append(alpha_model(model, xF_plot, 0.))
 		elif Obs =='R':
 			curves.append(R_model(model, xF_plot, q0))
-		if mem == 0:
-			if Obs=='alpha':
-				npdf = alpha_model(model, xF_plot, 0.)
-			elif Obs =='R':
-				npdf = R_model(model, xF_plot, 0.)
+			noFCEL.append(R_model(model, xF_plot, 0.))
 			
 			print(f"   nPDF only (q0=0): chi2/dof = {chi2(model, 0.)/dof:.3f}")
-	res_fit, curves = np.array(res_fit), np.array(curves)
+	res_fit, curves, noFCEL = np.array(res_fit), np.array(curves), np.array(noFCEL)
 	np.savetxt(f_fit, res_fit, header=" member q0[GeV2/fm] dq0 chi2 chi2_red (dof=%d)" % dof)
-	np.savetxt(f_curves, np.vstack([curves, npdf]))
+	np.savetxt(f_curves, np.vstack([curves, noFCEL]))
 	print(f" '{os.path.basename(f_fit)}' has been created")
 
 ### Parametrization (1-x')^n/x': same fit, no member dependence ###
@@ -252,7 +250,9 @@ ax.yaxis.set_major_locator(MultipleLocator(0.1))
 for k in range(1, len(curves)):
 	plt.plot(xF_plot, curves[k], color='tab:blue', alpha=alph, lw=0.8, label=set_label+' members (fit)' if k == 1 else None)
 plt.plot(xF_plot, curves[0], color='crimson', lw=2, label=set_label+' central (fit), $q_0$ = %.3f' % q0_all[0])
-plt.plot(xF_plot, npdf, color='k', ls='--', lw=1.2, label='no FCEL ($q_0=0$)' if is_pp else 'nPDF only')
+for k in range(1, len(noFCEL)):
+	plt.plot(xF_plot, noFCEL[k], color='tab:grey',alpha=alph, ls='--', lw=1.2)
+plt.plot(xF_plot, noFCEL[0], color='crimson', ls='--', lw=2, label='central no FCEL ($q_0=0$)')
 if use_param:
 	plt.plot(xF_plot, curve_param, color='tab:green', lw=2, ls='-.', label=r"$(1-x')^n/x'$, $n$ = %.1f, $q_0$ = %.3f" % (n_param, q0_par))
 plt.errorbar(xF_all[~mask], data_all[~mask], yerr=err_all[~mask], fmt='o', mfc='none', color='grey', ms=4, label='E866 (not fitted)')
@@ -278,3 +278,28 @@ ax2.set_ylabel(r'$\chi^2/{\rm dof}$', fontsize=f_size-a)
 ax2.set_xlabel('member', fontsize=f_size)
 plt.savefig(os.path.join(plots_dir, set_label+'_E866_Jpsi_q0_chi2_members.pdf'), bbox_inches="tight")
 plt.show()
+
+### Plot 3: q0 histogram (hessian uncertainty) ###
+if len(q0_all) > 2:
+	q_c, q_p, q_m = hess_error([q0_all], cl=cl)
+	plt.hist(q0_all, bins=20, color='tab:blue', alpha=0.7, label=set_label+' members')
+	plt.axvline(q_c[0], color='crimson', lw=2, label='central member')
+	plt.axvline(q_c[0]+q_p[0], color='crimson', ls='--', lw=2, label=r'$\pm$ hessian %d%% CL' % cl)
+	plt.axvline(q_c[0]-q_m[0], color='crimson', ls='--', lw=2)
+	plt.xlabel(r'$q_0$ [GeV$^2$/fm]', fontsize=f_size-a)
+	plt.ylabel('members', fontsize=f_size-a)
+	plt.legend(frameon=False, fontsize=f_size-a-2)
+	plt.tick_params(labelsize=f_size)
+	plt.savefig(os.path.join(plots_dir, set_label+'_E866_Jpsi_q0_histogram.pdf'), bbox_inches="tight")
+	plt.show()
+
+### Plot 4: chi2_red histogram (hessian uncertainty) ###
+if len(q0_all) > 2:
+	plt.hist(res_fit[:, 4], bins=20, color='tab:blue', alpha=0.7, label=set_label+' members')
+	plt.axvline(1, color='crimson', lw=2, label=r'$\chi^2/{\rm dof} = 1$')
+	plt.xlabel(r'$\chi^2/{\rm dof}$', fontsize=f_size-a)
+	plt.ylabel('members', fontsize=f_size-a)
+	plt.legend(frameon=False, fontsize=f_size-a-2)
+	plt.tick_params(labelsize=f_size)
+	plt.savefig(os.path.join(plots_dir, set_label+'_E866_Jpsi_chi2_histogram.pdf'), bbox_inches="tight")
+	plt.show()
