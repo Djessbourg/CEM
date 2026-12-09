@@ -11,5 +11,5 @@ print(uV, dV)   # proton lié : ≈ 2 et ≈ 1 ; déjà moyenné : ≈ 1.4 et �
 ###Résultats###
 # EPPS16nlo_CT14nlo_W184 : déja moyenné (1.4 et 1.60)
 # nNNPDF30_nlo_as_0118_A184_Z74 : deja moyenné (1.4 et 1.60)
-# nCTEQ15_184_74 : proton lié (2.0 et 1.0)
+# nCTEQ15_184_74 : proton lié (2.0 et 1.0), il faut prendre la version FullNuc
 

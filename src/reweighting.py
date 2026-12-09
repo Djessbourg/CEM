@@ -57,14 +57,14 @@ def ConfLevel_to_sigma(b):
     else:
         return erfinv(b/100.)*(2**0.5)
 
-def d_k(A_list,R_ik,Neig,k,fl,x,q):
+def d_k(A_list,R_ik,Neig,k,fl,x,q,a):
     f0 = A_list[0].xfxQ(fl,x,q)
-    return sum([(A_list[2*i-1].xfxQ(fl,x,q)-A_list[2*i].xfxQ(fl,x,q))*R_ik[i-1][k]/(2*1)+(A_list[2*i-1].xfxQ(fl,x,q)+A_list[2*i].xfxQ(fl,x,q)-2*f0)*(R_ik[i-1][k]**2)/(2*1**2) for i in range(1,Neig+1)])
+    return sum([(A_list[2*i-1].xfxQ(fl,x,q)-A_list[2*i].xfxQ(fl,x,q))*R_ik[i-1][k]/(2*a)+(A_list[2*i-1].xfxQ(fl,x,q)+A_list[2*i].xfxQ(fl,x,q)-2*f0)*(R_ik[i-1][k]**2)/(2*(a**2)) for i in range(1,Neig+1)])
 
-def original_d_k(A_list,R_ik,Neig,k,fl,x,q):
-    return sum([(A_list[2*i-1].xfxQ(fl,x,q)-A_list[2*i].xfxQ(fl,x,q))*R_ik[i-1][k]/(2*1) for i in range(1,Neig+1)])
+def original_d_k(A_list,R_ik,Neig,k,fl,x,q,a):
+    return sum([(A_list[2*i-1].xfxQ(fl,x,q)-A_list[2*i].xfxQ(fl,x,q))*R_ik[i-1][k]/(2*a) for i in range(1,Neig+1)])
      
-def to_bayesianize(set_name:str,Neig:int,Nrep:int,R_ik:np.ndarray=None,original:bool=False): #Maybe add a parameter to extend bayesian set to a larger number of replicas than the original set
+def to_bayesianize(set_name:str,Neig:int,Nrep:int,R_ik:np.ndarray=None,original:bool=False,quiet:bool=False): #Maybe add a parameter to extend bayesian set to a larger number of replicas than the original set
     A_set = lha.getPDFSet(set_name)
     A_list = A_set.mkPDFs()
     try:
@@ -90,9 +90,7 @@ def to_bayesianize(set_name:str,Neig:int,Nrep:int,R_ik:np.ndarray=None,original:
         a = ConfLevel_to_sigma(float(info["ErrorConfLevel"]))
     except:
         a = 1.
-    
-    conv_fact = ConfLevel_to_sigma(float(info["ErrorConfLevel"]))
-    print(f"conversion factor of {conv_fact}")
+    print(f"conversion factor of {a}")
     new_set_name = "original_bayesianised_"+set_name+'_'+str(Nrep) if original else "bayesianised_"+set_name+'_'+str(Nrep) 
     
     if os.path.exists(os.path.join(lha_new_pdf_path,new_set_name)):
@@ -113,7 +111,7 @@ def to_bayesianize(set_name:str,Neig:int,Nrep:int,R_ik:np.ndarray=None,original:
                     for j,q in enumerate(qs):
                         for l,fl in enumerate(flavors):
                             f0 = A_list[0].xfxQ(fl,x,q)
-                            dk =  d_k(A_list,R_ik,Neig,k,fl,x,q)
+                            dk =  d_k(A_list,R_ik,Neig,k,fl,x,q,a)
                             values_k[k][i][j][l] = f0 + dk
                             Delta[i][j][l] +=  dk
             Delta = Delta/Nrep
@@ -127,7 +125,7 @@ def to_bayesianize(set_name:str,Neig:int,Nrep:int,R_ik:np.ndarray=None,original:
                     for j,q in enumerate(qs):
                         for l,fl in enumerate(flavors):
                             f0 = A_list[0].xfxQ(fl,x,q)
-                            dk =  original_d_k(A_list,R_ik,Neig,k,fl,x,q)
+                            dk =  original_d_k(A_list,R_ik,Neig,k,fl,x,q,a)
                             values_k[k][i][j][l] = f0 + dk
                 members.append({"pdftype": "replica", "values": values_k[k]})
     
@@ -160,13 +158,17 @@ def to_bayesianize(set_name:str,Neig:int,Nrep:int,R_ik:np.ndarray=None,original:
         "AlphaS_OrderQCD": info["AlphaS_OrderQCD"],
         "AlphaS_Type": info["AlphaS_Type"],
         "AlphaS_Qs":  info["AlphaS_Qs"],
-        "AlphaS_Vals": info["AlphaS_Vals"]
+        "AlphaS_Vals": info["AlphaS_Vals"],
+        "ErrorConfLevel": 68.0
         }
         create_lhapdf_set(lha_new_pdf_path,new_set_name,xs,qs,flavors,members,info_dict)
         # Renewing the set with the bayesian version
-        h_new_set = lha.getPDFSet(new_set_name) # We don't want to compute it again and again if it already exists
-        h_new_list = h_new_set.mkPDFs()
-        return [h_new_set,h_new_list,R_ik]
+        if not quiet:
+            h_new_set = lha.getPDFSet(new_set_name) # We don't want to compute it again and again if it already exists
+            h_new_list = h_new_set.mkPDFs()
+            return [h_new_set,h_new_list,R_ik]
+        if quiet:
+            print(f"The set '{new_set_name}' has been created in {lha_new_pdf_path}.")
 
 class Reweight:
     def __init__(self, A_set,A_list, Nrep, Data:dict,Data_info: dict, Obs:dict,Nmem_max:int=-1,FCEL = True,local = False,original = False,name_adons =''):		# Obs as to be Callable[[float,int],float]				

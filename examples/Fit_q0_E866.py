@@ -21,8 +21,17 @@ from scipy.optimize import minimize_scalar
 from scipy.special import erfinv
 from src import Jpsi as jpsi
 from src import Collision, Var_choice, read_info_file
+from src import reweighting as rw
 lha_pdf_path = '/opt/homebrew/Cellar/lhapdf/6.5.4/share/LHAPDF' # maybe find an 'os-friendly' way here
 data_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), 'data'))
+
+lha_new_pdf_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'myPDFs'))
+lha.pathsAppend(lha_new_pdf_path)
+
+fit_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), 'fit_dir'))
+os.makedirs(fit_dir, exist_ok=True)
+data_file = os.path.abspath(os.path.join(os.path.dirname(__file__), 'data', 'E866_Jpsi_alpha_xF.csv'))
+data_R_file = os.path.abspath(os.path.join(os.path.dirname(__file__), 'data', 'e866_pw_pbe.dat'))
 
 ### Kinematics: E866 / NuSea, 800 GeV proton beam ###
 m_p = 0.938 # GeV
@@ -34,15 +43,71 @@ p_T = 1 # GeV, mean p_T used for the pT-integrated data (to be adjusted)
 ### PDF sets ###
 proton_name = "CT14nlo"
 nuclear_names = {'W': "EPPS16nlo_CT14nlo_W184", 'Be': "EPPS16nlo_CT14nlo_Be9"} # heavy / light target (alpha = W/Be)
+Neig = 20 # number of eigenvectors of the original hessian set (EPPS16)
 n_nuc = 40 # number of nuclear (EPPS16) error members: the members above are the CT14 ones
-members = range(0, n_nuc+1)
-# members = [0] # quick test
 set_label = "EPPS16"
+
+# proton_name = "nCTEQ15WZ_1_1"
+# nuclear_names = {'W': "nCTEQ15WZ_FullNuc_184_74", 'Be': "nCTEQ15WZ_FullNuc_9_4"} # heavy / light target (alpha = W/Be)
+# Neig = 19 # number of eigenvectors of the original hessian set (nCTEQ15WZ)
+# n_nuc = 38 # number of nuclear (nCTEQ15WZ) error members: the members above are the CT14 ones
+# set_label = "nCTEQ15WZ"
+
+# proton_name = "nCTEQ15FullNuc_1_1"
+# nuclear_names = {'W': "nCTEQ15FullNuc_184_74", 'Be': "nCTEQ15FullNuc_9_4"} # heavy / light target (alpha = W/Be)
+# Neig = 16 # number of eigenvectors of the original hessian set (nCTEQ15WZ)
+# n_nuc = 32 # number of nuclear (nCTEQ15WZ) error members: the members above are the CT14 ones
+# set_label = "nCTEQ15"
+
+bayesianised = True # if True, the nPDF sets are bayesianised (R_ik is generated and saved in fit_dir)
+
+members = range(0, n_nuc+1)
 
 atom_heavy, atom_light = 'W', 'Be'
 Atom = jpsi.Atom
 Z_h, A_h = Atom[atom_heavy]['Z'], Atom[atom_heavy]['A']
 Z_l, A_l = Atom[atom_light]['Z'], Atom[atom_light]['A']
+
+### R_ik: one matrix, shared by W and Be, saved on disk ###
+if bayesianised:
+	original = False # define the way of computing the d_k in to_bayesianize (True = linear, False = linear+quadratic)
+	Nrep = 1000 # number of replicas to generate (for the bayesianised set)
+	seed = 12345 # seed of R_ik (R_ik is saved, so that W, Be and later runs all share the same matrix)
+	R_sigma = 1. # R_ik ~ N(0, R_sigma^2); to_bayesianize default is 1
+	isospin = False # EPPS16 LHAPDF grids are ALREADY averaged per nucleon (checked: int u_V = 1.402, int d_V = 1.598 for W) -> keep False, True would double count
+	scale = 1. # the "1" hard-coded in d_k (replace by the same factor if you change it in reweighting.py)
+
+	stem = set_label 
+	R_file = os.path.join(fit_dir, f"R_ik_{stem}_Neig{Neig}_Nrep{Nrep}_seed{seed}_sig{R_sigma}.npy")
+	if original:
+		bay_names = {n: "original_bayesianised_"+nuclear_names[n]+'_'+str(Nrep) for n in nuclear_names}
+	else:
+		bay_names = {n: "bayesianised_"+nuclear_names[n]+'_'+str(Nrep) for n in nuclear_names}
+	bay_exist = [os.path.exists(os.path.join(rw.lha_new_pdf_path, bay_names[n])) for n in nuclear_names]
+	if os.path.exists(R_file):
+		R_ik = np.load(R_file)
+		print("R_ik loaded from", os.path.basename(R_file))
+	elif any(bay_exist):
+		# to_bayesianize reloads an existing set without knowing which R_ik built it -> would silently mismatch
+		raise RuntimeError("A bayesianised set already exists but its R_ik file is missing ("+R_file+"). "
+						"Delete the set(s) in myPDFs or restore the R_ik file.")
+	else:
+		R_ik = np.random.default_rng(seed).normal(0, R_sigma, size=(Neig, Nrep))
+		np.save(R_file, R_ik)
+		print("R_ik generated and saved in", os.path.basename(R_file))
+
+	### Sets: original hessian and bayesianised (W and Be) ###
+	p_set = lha.getPDFSet(proton_name); p_list = p_set.mkPDFs()
+
+	def load_orig(name):
+		st = lha.getPDFSet(name)
+		return st, st.mkPDFs()
+
+	rw.to_bayesianize(nuclear_names[atom_heavy], Neig, Nrep, R_ik=R_ik,original=original,quiet=True) # quiet = True to avoid loading nPDF twice (so no return in the function)
+	rw.to_bayesianize(nuclear_names[atom_light], Neig, Nrep, R_ik=R_ik,original=original,quiet=True)
+	nuclear_names = {'W': bay_names[atom_heavy], 'Be': bay_names[atom_light]}
+	members = range(0, Nrep)
+	set_label = (f"original_bayesianised_{Nrep}_{stem}") if original else (f"bayesianised_{Nrep}_{stem}")
 
 ### Fit settings ###
 # col_type = 'pp'
@@ -69,11 +134,6 @@ use_norm_in_chi2 = True # add the 'norm' column (relative, 3%) in quadrature to 
 f_size = 15
 alph = 0.3
 a = 5
-
-fit_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), 'fit_dir')) # the directory to save data from this file
-os.makedirs(fit_dir, exist_ok=True)
-data_file = os.path.abspath(os.path.join(os.path.dirname(__file__), 'data', 'E866_Jpsi_alpha_xF.csv'))
-data_R_file = os.path.abspath(os.path.join(os.path.dirname(__file__), 'data', 'e866_pw_pbe.dat'))
 
 ### Data ###
 # xF_fit_min, xF_fit_max = -0.2, 0.95
@@ -112,7 +172,7 @@ def ConfLevel_to_sigma(b):
 	"b en % (genre 90% => b = 90)"
 	return erfinv(b/100.)*(2**0.5)
 
-def hess_error(H, cl=90): # H matrice [x_id][mem], asymmetric
+def hess_error(H, cl=90): # H matrice [x_id][mem], asymmetric, The confLevel is used to convert be at 90% for hessian sets (like EPPS16) 
 	factor = ConfLevel_to_sigma(cl)/ConfLevel_to_sigma(90)
 	Nx = len(H)
 	Neig = (len(H[0])-1)//2
@@ -123,9 +183,15 @@ def hess_error(H, cl=90): # H matrice [x_id][mem], asymmetric
 	delta_minus = [np.sqrt(sum([(cen[i]-Ominus[k][i])**2 for k in range(Neig)])) for i in range(Nx)]
 	return [np.array(cen), factor*np.array(delta_plus), factor*np.array(delta_minus)]
 
+def bayesian_error(H, cl=68): # H matrice [x_id][mem], symmetric, The confLevel is used to convert be at 68% for bayesian sets, like thoses bayesianised from EPPS16 or nCTEQ15WZ
+	factor = ConfLevel_to_sigma(cl)/ConfLevel_to_sigma(68)
+	cen = [np.mean(H[i]) for i in range(len(H))]
+	delta = [np.std(H[i], ddof=1) for i in range(len(H))]
+	return [np.array(cen), factor*np.array(delta), factor*np.array(delta)]
+
 ### Initialisation of the sigma objects ###
 for name in list(nuclear_names.values()):
-	info = read_info_file(os.path.join(lha_pdf_path, name, name+'.info'))
+	info = read_info_file(os.path.join(lha_new_pdf_path, name, name+'.info')) if bayesianised else read_info_file(os.path.join(lha_pdf_path, name, name+'.info'))
 	print(name, '->', info["ErrorType"])
 p_set = lha.getPDFSet(proton_name)
 p_list = p_set.mkPDFs()
@@ -176,7 +242,6 @@ def chi2(model, q0):
 	if not np.all(np.isfinite(th)):
 		return 1e12
 	return float(np.sum(((th-data)/err_data)**2))
-
 
 def fit_q0(model):
 	"""returns q0, dq0 (parabolic, Delta chi2 = 1), chi2_min"""
@@ -232,13 +297,12 @@ if use_param:
 	else:
 		curve_param = R_model(model_param, xF_plot, q0_par)
 
-
 q0_all = res_fit[:, 1]
 print("\nmember  q0      chi2_red")
 for r in res_fit:
 	print(f"{int(r[0]):4d}  {r[1]:.4f}  {r[4]:.3f}")
 if len(q0_all) > 2:
-	q_c, q_p, q_m = hess_error([q0_all], cl=cl)
+	q_c, q_p, q_m = bayesian_error([q0_all], cl=cl) if bayesianised else hess_error([q0_all], cl=cl)
 	print(f"\nq0 (central, hessian {cl}% CL) = {q_c[0]:.4f} +{q_p[0]:.4f} -{q_m[0]:.4f} GeV^2/fm")
 
 ### Plot 1: alpha(x_F), data and fitted curves ###
@@ -281,7 +345,7 @@ plt.show()
 
 ### Plot 3: q0 histogram (hessian uncertainty) ###
 if len(q0_all) > 2:
-	q_c, q_p, q_m = hess_error([q0_all], cl=cl)
+	q_c, q_p, q_m = hess_error([q0_all], cl=cl) if not bayesianised else bayesian_error([q0_all], cl=cl)
 	plt.hist(q0_all, bins=20, color='tab:blue', alpha=0.7, label=set_label+' members')
 	plt.axvline(q_c[0], color='crimson', lw=2, label='central member')
 	plt.axvline(q_c[0]+q_p[0], color='crimson', ls='--', lw=2, label=r'$\pm$ hessian %d%% CL' % cl)
