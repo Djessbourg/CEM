@@ -15,6 +15,8 @@ plots_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'plots
 
 import matplotlib.pyplot as plt
 from matplotlib.ticker import AutoMinorLocator, MultipleLocator
+import matplotlib.patheffects as pe
+from matplotlib.lines import Line2D
 import numpy as np
 import lhapdf as lha
 from scipy.optimize import minimize_scalar
@@ -46,26 +48,30 @@ p_T = 1 # GeV, mean p_T used for the pT-integrated data (to be adjusted)
 # Neig = 20 # number of eigenvectors of the original hessian set (EPPS16)
 # n_nuc = 40 # number of nuclear (EPPS16) error members: the members above are the CT14 ones
 # set_label = "EPPS16"
+# bayesian = False # EPPS16 is hessian
 
 # proton_name = "nCTEQ15WZ_1_1"
 # nuclear_names = {'W': "nCTEQ15WZ_FullNuc_184_74", 'Be': "nCTEQ15WZ_FullNuc_9_4"} # heavy / light target (alpha = W/Be)
 # Neig = 19 # number of eigenvectors of the original hessian set (nCTEQ15WZ)
 # n_nuc = 38 # number of nuclear (nCTEQ15WZ) error members: the members above are the CT14 ones
 # set_label = "nCTEQ15WZ"
+# bayesian = False # nCTEQ15WZ is hessian
 
-# proton_name = "nCTEQ15FullNuc_1_1"
-# nuclear_names = {'W': "nCTEQ15FullNuc_184_74", 'Be': "nCTEQ15FullNuc_9_4"} # heavy / light target (alpha = W/Be)
-# Neig = 16 # number of eigenvectors of the original hessian set (nCTEQ15WZ)
-# n_nuc = 32 # number of nuclear (nCTEQ15WZ) error members: the members above are the CT14 ones
-# set_label = "nCTEQ15"
-
-proton_name = "nNNPDF30_nlo_as_0118_noLHCbD_1000_p"
-nuclear_names = {'W': "nNNPDF30_nlo_as_0118_A184_Z74", 'Be': "nNNPDF30_nlo_as_0118_A9_Z4"} # heavy / light target (alpha = W/Be)
+proton_name = "nCTEQ15FullNuc_1_1"
+nuclear_names = {'W': "nCTEQ15FullNuc_184_74", 'Be': "nCTEQ15FullNuc_9_4"} # heavy / light target (alpha = W/Be)
 Neig = 16 # number of eigenvectors of the original hessian set (nCTEQ15WZ)
 n_nuc = 32 # number of nuclear (nCTEQ15WZ) error members: the members above are the CT14 ones
 set_label = "nCTEQ15"
+bayesian = False # nCTEQ15 is hessian
 
-bayesianised = False # if True, the nPDF sets are bayesianised (R_ik is generated and saved in fit_dir)
+# proton_name = "nNNPDF30_nlo_as_0118_noLHCbD_1000_p"
+# nuclear_names = {'W': "nNNPDF30_nlo_as_0118_noLHCbD_1000_A184_Z74", 'Be': "nNNPDF30_nlo_as_0118_noLHCbD_1000_A9_Z4"} # heavy / light target (alpha = W/Be)
+# n_nuc = 1000 # number of nuclear (nCTEQ15WZ) error members: the members above are the CT14 ones
+# set_label = "nNNPDF30_nlo_noLHCbD_1000"
+# bayesian = True # nNNPDF30 is already bayesian, so no need to bayesianise it again
+
+# bayesianised = False # if True, the nPDF sets are bayesianised (R_ik is generated and saved in fit_dir)
+bayesianised = True # if True, the nPDF sets are bayesianised (R_ik is generated and saved in fit_dir)
 
 members = range(0, n_nuc+1)
 
@@ -139,7 +145,7 @@ n_param = 4.5 # exponent n: default value of Jpsi.sigma_Jpsi, to be replaced by 
 use_norm_in_chi2 = True # add the 'norm' column (relative, 3%) in quadrature to the errors of the fit
 f_size = 15
 alph = 0.3
-a = 5
+a = 4
 
 ### Data ###
 # xF_fit_min, xF_fit_max = -0.2, 0.95
@@ -311,6 +317,8 @@ if len(q0_all) > 2:
 	q_c, q_p, q_m = bayesian_error([q0_all], cl=cl) if bayesianised else hess_error([q0_all], cl=cl)
 	print(f"\nq0 (central, hessian {cl}% CL) = {q_c[0]:.4f} +{q_p[0]:.4f} -{q_m[0]:.4f} GeV^2/fm")
 
+c1, c2 = 'lightcoral','firebrick'
+c3, c4 = 'cornflowerblue','royalblue'
 ### Plot 1: alpha(x_F), data and fitted curves ###
 fig, ax = plt.subplots(constrained_layout=True)
 ax.xaxis.set_minor_locator(MultipleLocator(0.1))
@@ -318,13 +326,13 @@ ax.xaxis.set_major_locator(MultipleLocator(0.2))
 ax.yaxis.set_minor_locator(MultipleLocator(0.05))
 ax.yaxis.set_major_locator(MultipleLocator(0.2))
 for k in range(1, len(curves)):
-	plt.plot(xF_plot, curves[k], color='tab:blue', alpha=alph, lw=0.8, label=set_label+' members (fit)' if k == 1 else None)
-plt.plot(xF_plot, curves[0], color='crimson', lw=2, label=set_label+' central (fit), $q_0$ = %.3f' % q0_all[0])
+	plt.plot(xF_plot, curves[k], color=c1, alpha=alph, lw=0.3,zorder=1,rasterized=True, label=r'members (fit)' if k == 1 else None)
 for k in range(1, len(noFCEL)):
-	plt.plot(xF_plot, noFCEL[k], color='tab:grey',alpha=alph, ls='--', lw=1.2)
-plt.plot(xF_plot, noFCEL[0], color='crimson', ls='--', lw=2, label='central no FCEL ($q_0=0$)')
+	plt.plot(xF_plot, noFCEL[k], color=c3,alpha=alph, lw=0.3,zorder=1,rasterized=True,label=r'members (no FCEL, $q_0=0$)' if k == 1 else None)
+plt.plot(xF_plot, curves[0], color=c2, lw=2, zorder=10,  label=r'central (fit), $q_0$ = %.3f' % q0_all[0])
+plt.plot(xF_plot, noFCEL[0], color=c4, lw=2, zorder=11,  label=r'central (no FCEL, $q_0=0$)')
 if use_param:
-	plt.plot(xF_plot, curve_param, color='tab:green', lw=2, ls='-.', label=r"$(1-x')^n/x'$, $n$ = %.1f, $q_0$ = %.3f" % (n_param, q0_par))
+	plt.plot(xF_plot, curve_param, color='forestgreen', lw=2, ls='-.', label=r"$(1-x')^n/x'$, $n$ = %.1f, $q_0$ = %.3f" % (n_param, q0_par))
 plt.errorbar(xF_all[~mask], data_all[~mask], yerr=err_all[~mask], fmt='o', mfc='none', color='grey', ms=4, label='E866 (not fitted)')
 plt.errorbar(xF_data, data, yerr=err_data, fmt='o', color='k', ms=4, label='E866 (fitted)')
 if Obs == 'alpha':
@@ -333,45 +341,75 @@ elif Obs == 'R':
 	plt.ylabel(r'$R_\text{W/Be}^{J/\psi}(x_F)$', fontsize=f_size-a)
 plt.xlabel(r'$x_F$', fontsize=f_size)
 plt.xlim(-0.2, 1)
-plt.legend(frameon=False, fontsize=f_size-a-2, loc='lower left')
+plt.ylim(0, 1.5)
+handles = [
+    Line2D([], [], color=c1, lw=2, alpha=alph,  label=r'members (fit)'),
+    Line2D([], [], color=c2, lw=2, label=r'central (fit), $q_0$ = %.3f' % q0_all[0]),
+    Line2D([], [], color=c3, lw=2, alpha=alph, label=r'members (no FCEL, $q_0=0$)'),
+    Line2D([], [], color=c4, lw=2, label=r'central (no FCEL, $q_0=0$)'),
+    Line2D([], [], color='grey', lw=0, marker='o', mfc='none', ms=4, label='E866 (not fitted)'),
+    Line2D([], [], color='k', lw=0, marker='o', ms=4, label='E866 (fitted)')
+]
+ax.legend(handles=handles, frameon=False, fontsize=f_size-a-2, loc='lower left')
 plt.tick_params(labelsize=f_size)
-plt.text(0.97, 0.93, r'$\sqrt{s} =$'+'%.1f' % rs + ' GeV', horizontalalignment='right', verticalalignment='center', transform=ax.transAxes, fontsize=f_size-a)
-plt.savefig(os.path.join(plots_dir, set_label+'_E866_Jpsi_'+Obs+'_xF_fit_q0'+'_xF'+str(xF_fit_min)+'-'+str(xF_fit_max)+'.pdf'), bbox_inches="tight")
+plt.text(0.5, 0.93, set_label+r', $\sqrt{s} =$'+'%.1f' % rs + ' GeV', horizontalalignment='center', verticalalignment='center', transform=ax.transAxes, fontsize=f_size-a)
+plt.savefig(os.path.join(plots_dir, set_label+'_E866_Jpsi_'+Obs+'_xF_fit_q0'+'_xF'+str(xF_fit_min)+'-'+str(xF_fit_max)+'.png'), bbox_inches="tight", dpi=300)
+plt.close(fig)
 
 ### Plot 2: q0 and chi2_red per member ###
 fig2, (ax1, ax2) = plt.subplots(2, 1, sharex=True, constrained_layout=True, figsize=(6, 5))
-ax1.errorbar(res_fit[:, 0], res_fit[:, 1], yerr=res_fit[:, 2], fmt='o', ms=3)
+plt.title(set_label, fontsize=f_size-a)
+ax1.errorbar(res_fit[:, 0], res_fit[:, 1], yerr=res_fit[:, 2], fmt='o', ms=3,color=c3)
 ax1.set_ylabel(r'$q_0$ [GeV$^2$/fm]', fontsize=f_size-a)
-ax2.plot(res_fit[:, 0], res_fit[:, 4], 'o', ms=3)
+ax2.plot(res_fit[:, 0], res_fit[:, 4], 'o', ms=3,color=c3)
 ax2.axhline(1, color='grey', alpha=alph)
 ax2.set_ylabel(r'$\chi^2/{\rm dof}$', fontsize=f_size-a)
 ax2.set_xlabel('member', fontsize=f_size)
-plt.savefig(os.path.join(plots_dir, set_label+'_E866_Jpsi_q0_chi2_members.pdf'), bbox_inches="tight")
-plt.show()
+ax2.set_yscale('log')
+plt.savefig(os.path.join(plots_dir, set_label+'_E866_Jpsi_q0_chi2_members.png'), bbox_inches="tight", dpi=300)
+plt.close(fig2)
+# plt.show()
 
-### Plot 3: q0 histogram (hessian uncertainty) ###
+### Plot 3: q0 histogram ###
 if len(q0_all) > 2:
-	q_c, q_p, q_m = hess_error([q0_all], cl=cl) if not bayesianised else bayesian_error([q0_all], cl=cl)
-	plt.hist(q0_all, bins=20, color='tab:blue', alpha=0.7, label=set_label+' members')
-	plt.axvline(q_c[0], color='crimson', lw=2, label='central member')
-	plt.axvline(q_c[0]+q_p[0], color='crimson', ls='--', lw=2, label=r'$\pm$ hessian %d%% CL' % cl)
-	plt.axvline(q_c[0]-q_m[0], color='crimson', ls='--', lw=2)
+	q_c, q_p, q_m = hess_error([q0_all], cl=cl) if ((not bayesianised) and (not bayesian)) else bayesian_error([q0_all], cl=cl)
+	plt.hist(q0_all, bins=20, color=c3, alpha=0.7, label=r'# members')
+	plt.axvline(q_c[0], color=c2, lw=2, label=r'central member $q_0 = %.2f$' % q_c[0])
+	plt.axvline(q_c[0]+q_p[0], color=c2, ls='--', lw=2, label=r'$\pm$ %d%% CL' % cl)
+	plt.axvline(q_c[0]-q_m[0], color=c2, ls='--', lw=2)
 	plt.xlabel(r'$q_0$ [GeV$^2$/fm]', fontsize=f_size-a)
-	plt.ylabel('members', fontsize=f_size-a)
-	plt.legend(frameon=False, fontsize=f_size-a-2)
+	plt.ylabel(r'# members', fontsize=f_size-a)
+	plt.legend(frameon=False, fontsize=f_size-a-3)
+	plt.title(set_label, fontsize=f_size-a)
 	plt.tick_params(labelsize=f_size)
-	plt.savefig(os.path.join(plots_dir, set_label+'_E866_Jpsi_q0_histogram.pdf'), bbox_inches="tight")
-	plt.show()
+	plt.savefig(os.path.join(plots_dir, set_label+'_E866_Jpsi_q0_histogram.png'), bbox_inches="tight", dpi=300)
+	plt.close()
+	# plt.show()
+	### Plot 4: chi2_red histogram ###
 
-### Plot 4: chi2_red histogram (hessian uncertainty) ###
-
-if len(q0_all) > 2:
-	plt.hist(res_fit[:, 4], bins=np.geomspace(0.5, 60, 20), color='tab:blue', alpha=0.7, label=set_label+' members')
-	plt.axvline(1, color='crimson', lw=2, label=r'$\chi^2/{\rm dof} = 1$')
+	plt.hist(res_fit[:, 4], bins=np.geomspace(min(res_fit[:, 4]), max(res_fit[:, 4]), 20), color=c3, alpha=0.7, label=r'# members')
+	plt.axvline(1, color=c2, lw=2, label=r'$\chi^2/{\rm dof} = 1$')
 	plt.xlabel(r'$\chi^2/{\rm dof}$', fontsize=f_size-a)
-	plt.ylabel('members', fontsize=f_size-a)
+	plt.ylabel(r'# members', fontsize=f_size-a)
 	plt.xscale('log')
-	plt.legend(frameon=False, fontsize=f_size-a-2)
+	plt.title(set_label, fontsize=f_size-a)
+	plt.legend(frameon=False, fontsize=f_size-a-3)
 	plt.tick_params(labelsize=f_size)
-	plt.savefig(os.path.join(plots_dir, set_label+'_E866_Jpsi_chi2_histogram.pdf'), bbox_inches="tight")
-	plt.show()
+	plt.savefig(os.path.join(plots_dir, set_label+'_E866_Jpsi_chi2_histogram.png'), bbox_inches="tight", dpi=300)
+	plt.close()
+	# plt.show()
+	### Plot 5: q0 vs chi2_red ###
+
+	plt.plot(res_fit[:, 1], res_fit[:, 4], 'o', ms=2, color=c3)
+	plt.axhline(1, color=c2)
+	plt.axvline(q_c[0], color=c2, lw=2, label=r'central member $q_0 = %.2f$' % q_c[0])
+	plt.axvline(q_c[0]+q_p[0], color=c2, ls='--', lw=2)
+	plt.axvline(q_c[0]-q_m[0], color=c2, ls='--', lw=2)
+	plt.title(set_label, fontsize=f_size-a)
+	plt.xlabel(r'$q_0$ [GeV$^2$/fm]', fontsize=f_size-a)
+	plt.ylabel(r'$\chi^2/{\rm dof}$', fontsize=f_size-a)
+	plt.yscale('log')
+	plt.tick_params(labelsize=f_size)
+	plt.savefig(os.path.join(plots_dir, set_label+'_E866_Jpsi_q0_chi2.png'), bbox_inches="tight", dpi=300)
+	plt.close()
+	# plt.show()
