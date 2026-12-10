@@ -41,11 +41,11 @@ rs = np.sqrt(s) # = 38.8 GeV
 p_T = 1 # GeV, mean p_T used for the pT-integrated data (to be adjusted)
 
 ### PDF sets ###
-proton_name = "CT14nlo"
-nuclear_names = {'W': "EPPS16nlo_CT14nlo_W184", 'Be': "EPPS16nlo_CT14nlo_Be9"} # heavy / light target (alpha = W/Be)
-Neig = 20 # number of eigenvectors of the original hessian set (EPPS16)
-n_nuc = 40 # number of nuclear (EPPS16) error members: the members above are the CT14 ones
-set_label = "EPPS16"
+# proton_name = "CT14nlo"
+# nuclear_names = {'W': "EPPS16nlo_CT14nlo_W184", 'Be': "EPPS16nlo_CT14nlo_Be9"} # heavy / light target (alpha = W/Be)
+# Neig = 20 # number of eigenvectors of the original hessian set (EPPS16)
+# n_nuc = 40 # number of nuclear (EPPS16) error members: the members above are the CT14 ones
+# set_label = "EPPS16"
 
 # proton_name = "nCTEQ15WZ_1_1"
 # nuclear_names = {'W': "nCTEQ15WZ_FullNuc_184_74", 'Be': "nCTEQ15WZ_FullNuc_9_4"} # heavy / light target (alpha = W/Be)
@@ -59,7 +59,13 @@ set_label = "EPPS16"
 # n_nuc = 32 # number of nuclear (nCTEQ15WZ) error members: the members above are the CT14 ones
 # set_label = "nCTEQ15"
 
-bayesianised = True # if True, the nPDF sets are bayesianised (R_ik is generated and saved in fit_dir)
+proton_name = "nNNPDF30_nlo_as_0118_noLHCbD_1000_p"
+nuclear_names = {'W': "nNNPDF30_nlo_as_0118_A184_Z74", 'Be': "nNNPDF30_nlo_as_0118_A9_Z4"} # heavy / light target (alpha = W/Be)
+Neig = 16 # number of eigenvectors of the original hessian set (nCTEQ15WZ)
+n_nuc = 32 # number of nuclear (nCTEQ15WZ) error members: the members above are the CT14 ones
+set_label = "nCTEQ15"
+
+bayesianised = False # if True, the nPDF sets are bayesianised (R_ik is generated and saved in fit_dir)
 
 members = range(0, n_nuc+1)
 
@@ -309,8 +315,8 @@ if len(q0_all) > 2:
 fig, ax = plt.subplots(constrained_layout=True)
 ax.xaxis.set_minor_locator(MultipleLocator(0.1))
 ax.xaxis.set_major_locator(MultipleLocator(0.2))
-ax.yaxis.set_minor_locator(MultipleLocator(0.025))
-ax.yaxis.set_major_locator(MultipleLocator(0.1))
+ax.yaxis.set_minor_locator(MultipleLocator(0.05))
+ax.yaxis.set_major_locator(MultipleLocator(0.2))
 for k in range(1, len(curves)):
 	plt.plot(xF_plot, curves[k], color='tab:blue', alpha=alph, lw=0.8, label=set_label+' members (fit)' if k == 1 else None)
 plt.plot(xF_plot, curves[0], color='crimson', lw=2, label=set_label+' central (fit), $q_0$ = %.3f' % q0_all[0])
@@ -358,11 +364,13 @@ if len(q0_all) > 2:
 	plt.show()
 
 ### Plot 4: chi2_red histogram (hessian uncertainty) ###
+
 if len(q0_all) > 2:
-	plt.hist(res_fit[:, 4], bins=20, color='tab:blue', alpha=0.7, label=set_label+' members')
+	plt.hist(res_fit[:, 4], bins=np.geomspace(0.5, 60, 20), color='tab:blue', alpha=0.7, label=set_label+' members')
 	plt.axvline(1, color='crimson', lw=2, label=r'$\chi^2/{\rm dof} = 1$')
 	plt.xlabel(r'$\chi^2/{\rm dof}$', fontsize=f_size-a)
 	plt.ylabel('members', fontsize=f_size-a)
+	plt.xscale('log')
 	plt.legend(frameon=False, fontsize=f_size-a-2)
 	plt.tick_params(labelsize=f_size)
 	plt.savefig(os.path.join(plots_dir, set_label+'_E866_Jpsi_chi2_histogram.pdf'), bbox_inches="tight")
