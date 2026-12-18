@@ -65,6 +65,22 @@ def original_d_k(A_list,R_ik,Neig,k,fl,x,q,a):
     return sum([(A_list[2*i-1].xfxQ(fl,x,q)-A_list[2*i].xfxQ(fl,x,q))*R_ik[i-1][k]/(2*a) for i in range(1,Neig+1)])
      
 def to_bayesianize(set_name:str,Neig:int,Nrep:int,R_ik:np.ndarray=None,original:bool=False,quiet:bool=False): #Maybe add a parameter to extend bayesian set to a larger number of replicas than the original set
+    """Generate a bayesianised version of a Hessian PDF set, and return the new set and its members.
+
+    Args:
+        set_name (str): _set name from LHAPDF_
+        Neig (int): _number of eigenvectors_
+        Nrep (int): _number of replicas wanted_
+        R_ik (np.ndarray, optional): _matrix of random variables_. Defaults to None.
+        original (bool, optional): _if True, the original bayesianisation technique will be used_. Defaults to False.
+        quiet (bool, optional): _if True, nothing will be returned_. Defaults to False.
+
+    Raises:
+        ValueError: _On the shape of R_ik_
+
+    Returns:
+        _[lha.set, list[lha.PDF], np.ndarray] or None_: _List containing the new PDF set, its members, and the R_ik matrix (or None if quiet=True)_
+    """
     A_set = lha.getPDFSet(set_name)
     A_list = A_set.mkPDFs()
     try:

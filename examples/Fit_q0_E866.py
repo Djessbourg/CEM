@@ -73,6 +73,9 @@ bayesian = False # nCTEQ15 is hessian
 # bayesianised = False # if True, the nPDF sets are bayesianised (R_ik is generated and saved in fit_dir)
 bayesianised = True # if True, the nPDF sets are bayesianised (R_ik is generated and saved in fit_dir)
 
+chi_log = False
+chi_lim = (0.5, 2.5) # limits for the chi2_red histogram (log scale if chi_log = True), can be None to use the min/max of the members
+
 members = range(0, n_nuc+1)
 
 atom_heavy, atom_light = 'W', 'Be'
@@ -319,6 +322,11 @@ if len(q0_all) > 2:
 
 c1, c2 = 'lightcoral','firebrick'
 c3, c4 = 'cornflowerblue','royalblue'
+
+hessian = not bayesianised and not bayesian
+
+lwidth = 1.5 if hessian else 0.3
+
 ### Plot 1: alpha(x_F), data and fitted curves ###
 fig, ax = plt.subplots(constrained_layout=True)
 ax.xaxis.set_minor_locator(MultipleLocator(0.1))
@@ -326,15 +334,16 @@ ax.xaxis.set_major_locator(MultipleLocator(0.2))
 ax.yaxis.set_minor_locator(MultipleLocator(0.05))
 ax.yaxis.set_major_locator(MultipleLocator(0.2))
 for k in range(1, len(curves)):
-	plt.plot(xF_plot, curves[k], color=c1, alpha=alph, lw=0.3,zorder=1,rasterized=True, label=r'members (fit)' if k == 1 else None)
+	plt.plot(xF_plot, curves[k], color=c1, alpha=alph, lw=lwidth,zorder=1,rasterized=True, label=r'members (fit)' if k == 1 else None)
 for k in range(1, len(noFCEL)):
-	plt.plot(xF_plot, noFCEL[k], color=c3,alpha=alph, lw=0.3,zorder=1,rasterized=True,label=r'members (no FCEL, $q_0=0$)' if k == 1 else None)
+	plt.plot(xF_plot, noFCEL[k], color=c3,alpha=alph, lw=lwidth,zorder=1,rasterized=True,label=r'members (no FCEL, $q_0=0$)' if k == 1 else None)
 plt.plot(xF_plot, curves[0], color=c2, lw=2, zorder=10,  label=r'central (fit), $q_0$ = %.3f' % q0_all[0])
 plt.plot(xF_plot, noFCEL[0], color=c4, lw=2, zorder=11,  label=r'central (no FCEL, $q_0=0$)')
 if use_param:
 	plt.plot(xF_plot, curve_param, color='forestgreen', lw=2, ls='-.', label=r"$(1-x')^n/x'$, $n$ = %.1f, $q_0$ = %.3f" % (n_param, q0_par))
-plt.errorbar(xF_all[~mask], data_all[~mask], yerr=err_all[~mask], fmt='o', mfc='none', color='grey', ms=4, label='E866 (not fitted)')
-plt.errorbar(xF_data, data, yerr=err_data, fmt='o', color='k', ms=4, label='E866 (fitted)')
+ax.axhline(1, color='grey',zorder=2, alpha=alph)
+plt.errorbar(xF_all[~mask], data_all[~mask], yerr=err_all[~mask],zorder=12, fmt='o', mfc='none', color='grey', ms=4, label='E866 (not fitted)')
+plt.errorbar(xF_data, data, yerr=err_data,zorder=12, fmt='o', color='k', ms=4, label='E866 (fitted)')
 if Obs == 'alpha':
 	plt.ylabel(r'$\alpha_{J/\psi}(x_F)$', fontsize=f_size-a)
 elif Obs == 'R':
@@ -372,26 +381,39 @@ plt.close(fig2)
 
 ### Plot 3: q0 histogram ###
 if len(q0_all) > 2:
-	q_c, q_p, q_m = hess_error([q0_all], cl=cl) if ((not bayesianised) and (not bayesian)) else bayesian_error([q0_all], cl=cl)
+	fig, ax = plt.subplots(constrained_layout=True)
+	ax.xaxis.set_minor_locator(MultipleLocator(0.0125))
+	ax.xaxis.set_major_locator(MultipleLocator(0.05))
+	q_c, q_p, q_m = hess_error([q0_all], cl=cl) if (hessian) else bayesian_error([q0_all], cl=cl)
 	plt.hist(q0_all, bins=20, color=c3, alpha=0.7, label=r'# members')
-	plt.axvline(q_c[0], color=c2, lw=2, label=r'central member $q_0 = %.2f$' % q_c[0])
+	plt.axvline(q_c[0], color=c2, lw=2, label=r'$<q_0> = %.2f$' % q_c[0])
 	plt.axvline(q_c[0]+q_p[0], color=c2, ls='--', lw=2, label=r'$\pm$ %d%% CL' % cl)
 	plt.axvline(q_c[0]-q_m[0], color=c2, ls='--', lw=2)
 	plt.xlabel(r'$q_0$ [GeV$^2$/fm]', fontsize=f_size-a)
 	plt.ylabel(r'# members', fontsize=f_size-a)
 	plt.legend(frameon=False, fontsize=f_size-a-3)
+	plt.xlim(0, 0.2)
 	plt.title(set_label, fontsize=f_size-a)
 	plt.tick_params(labelsize=f_size)
 	plt.savefig(os.path.join(plots_dir, set_label+'_E866_Jpsi_q0_histogram.png'), bbox_inches="tight", dpi=300)
 	plt.close()
 	# plt.show()
 	### Plot 4: chi2_red histogram ###
-
-	plt.hist(res_fit[:, 4], bins=np.geomspace(min(res_fit[:, 4]), max(res_fit[:, 4]), 20), color=c3, alpha=0.7, label=r'# members')
+	fig, ax = plt.subplots(constrained_layout=True)
+	if chi_lim is not None:
+		length = chi_lim[1]-chi_lim[0]
+		major = np.round(length/4, 1)
+		minor = major/4
+		ax.xaxis.set_major_locator(MultipleLocator(major))
+		ax.xaxis.set_minor_locator(MultipleLocator(minor))
+		plt.hist(res_fit[:, 4], bins=(np.geomspace(chi_lim[0], chi_lim[1], 20)) if chi_log else (np.linspace(chi_lim[0], chi_lim[1], 20)), color=c3, alpha=0.7, label=r'# members')
+	else:
+		plt.hist(res_fit[:, 4], bins=(np.geomspace(res_fit[:, 4].min(), res_fit[:, 4].max(), 20)) if chi_log else (np.linspace(res_fit[:, 4].min(), res_fit[:, 4].max(), 20)), color=c3, alpha=0.7, label=r'# members')
 	plt.axvline(1, color=c2, lw=2, label=r'$\chi^2/{\rm dof} = 1$')
 	plt.xlabel(r'$\chi^2/{\rm dof}$', fontsize=f_size-a)
 	plt.ylabel(r'# members', fontsize=f_size-a)
-	plt.xscale('log')
+	if chi_log:
+		plt.xscale('log')
 	plt.title(set_label, fontsize=f_size-a)
 	plt.legend(frameon=False, fontsize=f_size-a-3)
 	plt.tick_params(labelsize=f_size)
@@ -399,16 +421,22 @@ if len(q0_all) > 2:
 	plt.close()
 	# plt.show()
 	### Plot 5: q0 vs chi2_red ###
-
+	fig, ax = plt.subplots(constrained_layout=True)
+	ax.xaxis.set_minor_locator(MultipleLocator(0.0125))
+	ax.xaxis.set_major_locator(MultipleLocator(0.05))
 	plt.plot(res_fit[:, 1], res_fit[:, 4], 'o', ms=2, color=c3)
 	plt.axhline(1, color=c2)
-	plt.axvline(q_c[0], color=c2, lw=2, label=r'central member $q_0 = %.2f$' % q_c[0])
+	plt.axvline(q_c[0], color=c2, lw=2, label=r'$<q_0> = %.2f$' % q_c[0])
 	plt.axvline(q_c[0]+q_p[0], color=c2, ls='--', lw=2)
 	plt.axvline(q_c[0]-q_m[0], color=c2, ls='--', lw=2)
 	plt.title(set_label, fontsize=f_size-a)
 	plt.xlabel(r'$q_0$ [GeV$^2$/fm]', fontsize=f_size-a)
 	plt.ylabel(r'$\chi^2/{\rm dof}$', fontsize=f_size-a)
-	plt.yscale('log')
+	if chi_log:
+		plt.yscale('log')
+	plt.xlim(0,0.2)
+	if chi_lim is not None:
+		plt.ylim(chi_lim)
 	plt.tick_params(labelsize=f_size)
 	plt.savefig(os.path.join(plots_dir, set_label+'_E866_Jpsi_q0_chi2.png'), bbox_inches="tight", dpi=300)
 	plt.close()

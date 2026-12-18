@@ -12,6 +12,9 @@ plots_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'plots
 data_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'data'))
 omega_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'omega'))
 
+fit_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), 'fit_dir'))
+os.makedirs(fit_dir, exist_ok=True)
+
 lha_new_pdf_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'myPDFs'))
 import lhapdf as lha
 lha.pathsAppend(lha_new_pdf_path)
@@ -34,16 +37,12 @@ def str_FCEL(FCEL):
     else:
         return 'noFCEL'
 
-
 # Creation du reweighting object
 
-# NNPDF30 --------------------------------------
+# nCTEQ15 --------------------------------------
 
-# proton = "nNNPDF30_nlo_as_0118_noLHCbD_p"
-# Pb = "nNNPDF30_nlo_as_0118_noLHCbD_A208_Z82"
-
-proton = "nNNPDF30_nlo_as_0118_noLHCbD_1000_p"
-Pb = "nNNPDF30_nlo_as_0118_noLHCbD_1000_A208_Z82"
+proton = "nCTEQ15FullNuc_1_1"
+Pb = "nCTEQ15FullNuc_208_82"
 
 p_set = lha.getPDFSet(proton)
 A_set = lha.getPDFSet(Pb)
@@ -53,7 +52,25 @@ A_list = A_set.mkPDFs()
 
 Nmem = len(A_list)-1
 Nrep = Nmem
-local = False
+local = False # False means that the nPDFs are not stored locally, but in the LHAPDF path. True means that they are stored locally in the lha_new_pdf_path folder.
+
+# NNPDF30 --------------------------------------
+
+# proton = "nNNPDF30_nlo_as_0118_noLHCbD_p"
+# Pb = "nNNPDF30_nlo_as_0118_noLHCbD_A208_Z82"
+
+# proton = "nNNPDF30_nlo_as_0118_noLHCbD_1000_p"
+# Pb = "nNNPDF30_nlo_as_0118_noLHCbD_1000_A208_Z82"
+
+# p_set = lha.getPDFSet(proton)
+# A_set = lha.getPDFSet(Pb)
+
+# p_list = p_set.mkPDFs()
+# A_list = A_set.mkPDFs()
+
+# Nmem = len(A_list)-1
+# Nrep = Nmem
+# local = False # False means that the nPDFs are not stored locally, but in the LHAPDF path. True means that they are stored locally in the lha_new_pdf_path folder.
 
 # EPPS21 ---------------------------------------
 
@@ -183,8 +200,21 @@ D_info = rw.Data_info_dict(rs,x_type,x_value,x_unc)
 Data_dict[D_name] = D_Data
 Data_info_dict[D_name] = D_info
 
-# ----------------------------------------------
+# Find the q0 file -----------------------------
+f_fit = os.path.join(fit_dir, set_label+'_'+col_type+'_'+Obs+'_q0fit_E866_Jpsi_'+str(rs)[:5]+'GeV_pT'+str(p_T)+'GeV_mu'+str(mu)+'_xF'+str(xF_fit_min)+'-'+str(xF_fit_max)+'.txt')
+f_curves = f_fit.replace('_q0fit_', '_q0fit_curves_')
+if os.path.exists(f_fit) and os.path.exists(f_curves):
+	print(f"The file '{os.path.basename(f_fit)}' already exists. It is loaded.")
+	res_fit = np.loadtxt(f_fit, ndmin=2)
+	Curves = np.loadtxt(f_curves, ndmin=2)
+	curves = Curves[:len(members)]
+	noFCEL = Curves[len(members):]
+else:
+    print(f"The file '{os.path.basename(f_fit)}' does not exist. Please run 'Fit_q0_E866.py' first to generate it.")
 
+
+# ----------------------------------------------
+# Put here q0[i] from the E866 fit, for the corresponding member i, to use it in the reweighting
 for k in LHC_Jpsi.keys():
     if FCEL:
         Obs_dict[k] = lambda y, i, k=k: LHC_Jpsi[k].RpA(y, p_T, i, mu_factor=mu, mu_f_factor=mu, p_cen=proton_cen)
